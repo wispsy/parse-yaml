@@ -43,6 +43,10 @@ def test_flow_collections_and_yaml_12_core_scalars() -> None:
     }
 
 
+def test_decimal_integers_allow_leading_zeroes() -> None:
+    assert loads("[012, 0012, -012, +012]") == [12, 12, -12, 12]
+
+
 def test_sequence_of_mappings_and_comments() -> None:
     assert loads(
         "people:\n"

@@ -9,7 +9,7 @@ from typing import NoReturn
 
 from .nodes import Document, SourceSpan, YamlValue
 
-_INTEGER = re.compile(r"[-+]?(?:0|[1-9](?:_?[0-9])*)\Z")
+_INTEGER = re.compile(r"[-+]?[0-9](?:_?[0-9])*\Z")
 _BASED_INTEGER = re.compile(
     r"(?:[-+]?0[xX][0-9a-fA-F](?:_?[0-9a-fA-F])*|"
     r"[-+]?0[oO][0-7](?:_?[0-7])*|"
