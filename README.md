@@ -43,3 +43,15 @@ uv sync
 uv run python -m pytest
 uv run python scripts/check_distribution.py --output-dir /tmp/parse-yaml-candidate
 ```
+
+## Releasing
+
+Releases are published from `main` by pushing a `v`-prefixed tag matching the
+version in `pyproject.toml` (for example, `v0.1.0`). The release workflow checks
+that the tagged commit is on `main` and that the tag matches the package version
+before publishing the verified distributions.
+
+Before the first release, configure the GitHub Actions environment `pypi` and
+add a Trusted Publisher to the PyPI project `parse-yaml` with owner `wispsy`,
+repository `parse-yaml`, workflow filename `release.yaml`, and environment
+`pypi`. Publishing uses Trusted Publishing; no PyPI API token is required.
