@@ -1,0 +1,10 @@
+---
+service:
+  name: parse-yaml
+  enabled: true
+  retries: 3
+  timeout: 1.25
+  labels:
+    - parser
+    - "yaml 1.2"
+...
