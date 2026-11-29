@@ -34,8 +34,14 @@ def _verify_metadata(metadata: str, artifact: Path) -> None:
 
 def main() -> None:
     argument_parser = argparse.ArgumentParser(description=__doc__)
+    argument_parser.add_argument("--tag", default="")
     argument_parser.add_argument("--output-dir", required=True, type=Path)
     args = argument_parser.parse_args()
+    if args.tag and args.tag != f"v{VERSION}":
+        raise SystemExit(
+            f"release tag {args.tag!r} does not match package version v{VERSION}"
+        )
+
     output_dir = args.output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
