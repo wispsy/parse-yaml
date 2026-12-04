@@ -44,3 +44,14 @@ Limits are configurable through immutable `ParseOptions`:
 Limit failures raise `ParseError` and return no partial document. `YamlValue`
 describes the output tree: `None`, booleans, integers, floats, strings, lists,
 and string-keyed dictionaries.
+
+## Decimal scalar profile and additional limits
+
+Use `ParseOptions(scalar_schema="decimal")` to resolve unquoted plain scalars
+with decimal integers and finite decimal floating-point values. Leading-zero
+integer words, base-prefixed integers, and numbers with underscores remain
+strings in this profile. Quoted scalars stay strings in both profiles.
+
+Optional `max_scalar_characters`, `max_mapping_keys`, and `max_key_characters`
+limit decoded scalar lengths and block or flow mapping sizes. The
+`max_numeric_characters` option caps conversion before allocating a number.
