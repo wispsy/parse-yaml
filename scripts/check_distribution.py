@@ -7,12 +7,14 @@ import os
 import subprocess
 import tarfile
 import tempfile
+import tomllib
 import venv
 import zipfile
 from pathlib import Path
 
-NAME = "parse-yaml"
-VERSION = "0.1.0"
+PROJECT = tomllib.loads(Path(__file__).resolve().parents[1].joinpath("pyproject.toml").read_text(encoding="utf-8"))["project"]
+NAME = PROJECT["name"]
+VERSION = PROJECT["version"]
 
 
 def _metadata_fields(text: str) -> dict[str, str]:
