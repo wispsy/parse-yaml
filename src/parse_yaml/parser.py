@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from typing import NoReturn
+from typing import Literal, NoReturn
 
 from .nodes import Document, SourceSpan, YamlValue
 
@@ -22,6 +22,10 @@ _FLOAT = re.compile(
     r"|[-+]?(?:(?:[0-9](?:_?[0-9])*)?\.[0-9](?:_?[0-9])*|"
     r"[0-9](?:_?[0-9])*\.(?:[0-9](?:_?[0-9])*)?)\Z"
 )
+
+
+_DECIMAL_INTEGER = re.compile(r"[-+]?(?:0|[1-9][0-9]*)\Z")
+_DECIMAL_FLOAT = re.compile(r"[-+]?(?:(?:[0-9]+\.[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?|[0-9]+[eE][-+]?[0-9]+)\Z")
 
 
 class ParseError(ValueError):
@@ -42,6 +46,11 @@ class ParseOptions:
     max_characters: int = 1_000_000
     max_nodes: int = 100_000
     max_depth: int = 64
+    scalar_schema: Literal["core", "decimal"] = "core"
+    max_scalar_characters: int | None = None
+    max_mapping_keys: int | None = None
+    max_key_characters: int | None = None
+    max_numeric_characters: int = 1024
 
     def __post_init__(self) -> None:
         if self.max_characters < 1:
@@ -50,6 +59,13 @@ class ParseOptions:
             raise ValueError("max_nodes must be at least 1")
         if self.max_depth < 1:
             raise ValueError("max_depth must be at least 1")
+        if self.scalar_schema not in ("core", "decimal"):
+            raise ValueError("scalar_schema must be core or decimal")
+        for limit in (self.max_scalar_characters, self.max_mapping_keys, self.max_key_characters):
+            if limit is not None and (type(limit) is not int or limit < 1):
+                raise ValueError("optional limits must be positive integers")
+        if type(self.max_numeric_characters) is not int or not 1 <= self.max_numeric_characters <= 1024:
+            raise ValueError("max_numeric_characters must be between 1 and 1024")
 
 
 @dataclass(frozen=True, slots=True)
@@ -332,12 +348,7 @@ class _Parser:
         if not key_text:
             raise ParseError("mapping keys cannot be empty", line.number, column)
         key = self._inline(key_text, line, column, depth + 1)
-        if not isinstance(key, str):
-            raise ParseError("only string mapping keys are supported", line.number, column)
-        if key == "<<":
-            raise ParseError("YAML merge keys are unsupported", line.number, column, "unsupported-syntax")
-        if key in mapping:
-            raise ParseError(f"duplicate mapping key {key!r}", line.number, column, "duplicate-key")
+        self._check_key(mapping, key, line, column)
         value, next_index = self._parse_entry_value(
             value_text,
             value_index,
@@ -347,6 +358,18 @@ class _Parser:
         )
         mapping[key] = value
         return next_index
+
+    def _check_key(self, mapping, key, line, column):
+        if not isinstance(key, str):
+            raise ParseError("only string mapping keys are supported", line.number, column)
+        if key == "<<":
+            raise ParseError("YAML merge keys are unsupported", line.number, column, "unsupported-syntax")
+        if key in mapping:
+            raise ParseError(f"duplicate mapping key {key!r}", line.number, column, "duplicate-key")
+        if self.options.max_key_characters is not None and len(key) > self.options.max_key_characters:
+            raise ParseError("mapping key exceeds its length limit", line.number, column, "limit-exceeded")
+        if self.options.max_mapping_keys is not None and len(mapping) >= self.options.max_mapping_keys:
+            raise ParseError("mapping exceeds its key limit", line.number, column, "limit-exceeded")
 
     def _parse_entry_value(
         self,
@@ -413,6 +436,7 @@ class _InlineParser:
             self.parser._count_node(self.line.number, self.column + self.position)
             value = self._parse_quoted()
             self._ensure_delimiter(stops)
+            self._check_scalar_length(value)
             return value
         if char in "!&*%@`":
             self.fail("tags, anchors, aliases, directives, and reserved indicators are unsupported", "unsupported-syntax")
@@ -422,10 +446,18 @@ class _InlineParser:
             self.fail("a plain scalar cannot start with ': '")
         value = self._parse_plain(stops)
         self.parser._count_node(self.line.number, self.column + self.position)
+        self._check_scalar_length(value)
         try:
-            return _resolve_scalar(value)
+            return _resolve_scalar(value, self.parser.options)
+        except OverflowError:
+            self.fail("numeric scalar exceeds its length limit", "limit-exceeded")
         except ValueError:
-            self.fail("numeric scalar is outside the supported range")
+            self.fail("non-finite numeric scalar is outside the supported range")
+
+    def _check_scalar_length(self, value):
+        limit = self.parser.options.max_scalar_characters
+        if limit is not None and len(value) > limit:
+            self.fail("scalar exceeds its length limit", "limit-exceeded")
 
     def _ensure_delimiter(self, stops: frozenset[str]) -> None:
         self.skip_space()
@@ -462,15 +494,13 @@ class _InlineParser:
         if self._consume("}"):
             return result
         while True:
+            column = self.column + self.position
             key = self._parse_child_value(frozenset({":"}))
-            if not isinstance(key, str):
-                self.fail("only string mapping keys are supported")
+            self.parser._check_key(result, key, self.line, column)
             self.skip_space()
             if not self._consume(":"):
                 self.fail("expected ':' after flow mapping key")
             value = self._parse_child_value(frozenset({",", "}"}))
-            if key in result:
-                self.fail(f"duplicate mapping key {key!r}", "duplicate-key")
             result[key] = value
             self.skip_space()
             if self._consume("}"):
@@ -611,7 +641,7 @@ def _find_mapping_colon(text: str) -> int | None:
     return None
 
 
-def _resolve_scalar(value: str) -> YamlValue:
+def _resolve_scalar(value: str, options: ParseOptions) -> YamlValue:
     lowered = value.lower()
     if lowered in {"null", "~"}:
         return None
@@ -619,20 +649,23 @@ def _resolve_scalar(value: str) -> YamlValue:
         return True
     if lowered == "false":
         return False
-    if _INTEGER.fullmatch(value):
-        if len(value) > 1024:
-            raise ValueError("integer exceeds supported length")
+    decimal = options.scalar_schema == "decimal"
+    integer = _DECIMAL_INTEGER if decimal else _INTEGER
+    floating = _DECIMAL_FLOAT if decimal else _FLOAT
+    if integer.fullmatch(value):
+        if len(value) > options.max_numeric_characters:
+            raise OverflowError("integer exceeds supported length")
         return int(value.replace("_", ""), 10)
-    if _BASED_INTEGER.fullmatch(value):
-        if len(value) > 1024:
-            raise ValueError("integer exceeds supported length")
+    if not decimal and _BASED_INTEGER.fullmatch(value):
+        if len(value) > options.max_numeric_characters:
+            raise OverflowError("integer exceeds supported length")
         sign = -1 if value.startswith("-") else 1
         unsigned = value.lstrip("+-").replace("_", "")
         base = 16 if unsigned[1].lower() == "x" else 8 if unsigned[1].lower() == "o" else 2
         return sign * int(unsigned[2:], base)
-    if _FLOAT.fullmatch(value):
-        if len(value) > 1024:
-            raise ValueError("floating-point value exceeds supported length")
+    if floating.fullmatch(value):
+        if len(value) > options.max_numeric_characters:
+            raise OverflowError("floating-point value exceeds supported length")
         result = float(value.replace("_", ""))
         if not math.isfinite(result):
             raise ValueError("floating-point value is outside the finite range")
