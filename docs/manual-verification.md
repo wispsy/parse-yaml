@@ -5,18 +5,24 @@
 Use Python 3.14 and Evok 0.7.0 or later:
 
 ```sh
-ev install --group dev
+ev install --group dev --locked-wheels .gitlab/native-wheels.lock
+ev sync
 ev env verify
 ev exec peaches check src tests
 ev exec peaches lint src tests --profile wispsy-core-v1
-ev exec python -W error::ResourceWarning -m pytest -q
+ev exec peaches test tests --backend unittest
 ev exec python scripts/check_distribution.py --frontend ev --output-dir dist
 ```
 
-Install Evok outside the project environment so it is on PATH. Only the
-development group uses Peaches and pytest; Evok Build is the isolated build
-backend. The independent pytest suite is retained to avoid losing existing
-fixture and exception-matching coverage.
+Install Evok outside the project environment so it is on PATH. The portable
+wheel snapshot pins Peaches and its parser dependency by hash; Evok resolves
+the local editable against those exact wheels, then replays the environment
+lock. Evok Build is the isolated build backend.
+
+The 23 cases use standard-library unittest, run by Peaches in hosted jobs.
+Pytest is available only as an optional local comparison:
+`uv run --locked --group reference python -m pytest -q`. An independent runner
+with no pytest dependency is `PYTHONPATH=src python -m unittest discover -s tests`.
 
 ## Hosted verification
 

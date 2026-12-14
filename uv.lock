@@ -46,16 +46,16 @@ source = { editable = "." }
 [package.dev-dependencies]
 dev = [
     { name = "peaches" },
+]
+reference = [
     { name = "pytest" },
 ]
 
 [package.metadata]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "peaches", specifier = "==0.6.0" },
-    { name = "pytest", specifier = ">=8" },
-]
+dev = [{ name = "peaches", specifier = "==0.6.0" }]
+reference = [{ name = "pytest", specifier = ">=8" }]
 
 [[package]]
 name = "peaches"
