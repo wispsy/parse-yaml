@@ -1,0 +1,24 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH'
+    - when: never
+
+verify:
+  image: python:3.14-bookworm
+  when: manual
+  allow_failure: false
+  timeout: 15m
+  script:
+    - python -m venv .pilot-tools
+    - .pilot-tools/bin/python -m pip install --require-hashes -r .gitlab/bootstrap.txt
+    - export PATH="$CI_PROJECT_DIR/.pilot-tools/bin:$PATH"
+    - ev install --group dev
+    - ev env verify
+    - ev exec peaches check src tests
+    - ev exec peaches lint src tests --profile wispsy-core-v1
+    - ev exec python -W error::ResourceWarning -m pytest -q
+    - ev exec python scripts/check_distribution.py --output-dir dist --receipt dist/receipt.json
+  artifacts:
+    expire_in: 1 week
+    paths:
+      - dist/

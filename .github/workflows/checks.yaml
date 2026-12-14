@@ -1,9 +1,7 @@
 name: Checks
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
   workflow_call:
     inputs:
       release-tag:
@@ -52,11 +50,16 @@ jobs:
         with:
           version: "0.13.6"
           python-version: "3.14"
-      - run: uv sync --locked
+      - run: uv venv --python 3.14 .pilot-tools
+      - run: uv --no-config pip install --python .pilot-tools/bin/python --require-hashes -r .gitlab/bootstrap.txt
+      - run: echo "$PWD/.pilot-tools/bin" >> "$GITHUB_PATH"
+      - run: ev install --group dev
+      - run: ev env verify
+      - run: ev exec peaches check src tests
       - name: Verify exact distributions and installed behavior
         env:
           RELEASE_TAG: ${{ inputs.release-tag }}
-        run: uv run --frozen python scripts/check_distribution.py --tag "$RELEASE_TAG" --output-dir dist
+        run: ev exec python scripts/check_distribution.py --tag "$RELEASE_TAG" --output-dir dist --receipt dist/receipt.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: inputs.upload-distributions
         with:
@@ -64,4 +67,5 @@ jobs:
           path: |
             dist/*.whl
             dist/*.tar.gz
+            dist/receipt.json
           if-no-files-found: error
