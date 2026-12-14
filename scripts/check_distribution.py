@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import argparse
+from email.parser import BytesParser
+import hashlib
+import json
 import os
 import subprocess
 import tarfile
@@ -30,6 +33,10 @@ def _verify_metadata(metadata: str, artifact: Path) -> None:
     fields = _metadata_fields(metadata)
     if fields.get("Name") != NAME or fields.get("Version") != VERSION:
         raise SystemExit(f"{artifact.name} has unexpected package metadata: {fields}")
+    msg = BytesParser().parsebytes(metadata.encode("utf-8"))
+    readme = Path(__file__).resolve().parents[1] / PROJECT["readme"]
+    if msg.get_payload(decode=True).decode("utf-8").strip() != readme.read_text(encoding="utf-8").strip():
+        raise SystemExit(f"{artifact.name} has unexpected packaged README")
     if "Requires-Dist" in fields:
         raise SystemExit(f"{artifact.name} declares runtime dependencies")
 
@@ -38,6 +45,8 @@ def main() -> None:
     argument_parser = argparse.ArgumentParser(description=__doc__)
     argument_parser.add_argument("--tag", default="")
     argument_parser.add_argument("--output-dir", required=True, type=Path)
+    argument_parser.add_argument("--frontend", choices=("uv", "ev"), default="ev")
+    argument_parser.add_argument("--receipt", type=Path)
     args = argument_parser.parse_args()
     if args.tag and args.tag != f"v{VERSION}":
         raise SystemExit(
@@ -45,9 +54,17 @@ def main() -> None:
         )
 
     output_dir = args.output_dir.resolve()
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise SystemExit("Artifact output directory must be fresh or empty")
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    subprocess.run(["uv", "build", "--out-dir", str(output_dir)], check=True)
+    commit = None
+    if args.receipt:
+        if subprocess.check_output(["git", "status", "--porcelain"], text=True).strip():
+            raise SystemExit("A release receipt requires a clean source commit")
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    build = ["ev", "build", "--backend", "declared", "--dist"] if args.frontend == "ev" else ["uv", "build", "--out-dir"]
+    subprocess.run([*build, str(output_dir)], check=True)
     wheels = sorted(output_dir.glob("parse_yaml-*.whl"))
     sdists = sorted(output_dir.glob("parse_yaml-*.tar.gz"))
     if len(wheels) != 1 or len(sdists) != 1:
@@ -83,23 +100,30 @@ def main() -> None:
         _verify_metadata(metadata_file.read().decode("utf-8"), sdist)
 
     with tempfile.TemporaryDirectory(prefix="parse-yaml-install-") as directory:
-        environment = Path(directory) / "venv"
-        venv.EnvBuilder(with_pip=True).create(environment)
-        python = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-        subprocess.run(
-            [str(python), "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)],
-            check=True,
-        )
-        subprocess.run(
-            [
-                str(python),
-                "-c",
-                "from parse_yaml import parse; "
-                "assert parse('answer: 42\\n').value == {'answer': 42}",
-            ],
-            check=True,
-        )
+        for artifact in (wheel, sdist):
+            environment = Path(directory) / artifact.suffix[1:]
+            venv.EnvBuilder(with_pip=True).create(environment)
+            python = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            subprocess.run(
+                [str(python), "-m", "pip", "install", "--no-deps", str(artifact)],
+                check=True,
+            )
+            subprocess.run(
+                [
+                    str(python),
+                    "-c",
+                    "from parse_yaml import parse; "
+                    "assert parse('answer: 42\\n').value == {'answer': 42}",
+                ],
+                check=True,
+            )
 
+    if args.receipt:
+        report = {"commit": commit, "version": VERSION, "sha256": {
+            artifact.name: hashlib.sha256(artifact.read_bytes()).hexdigest()
+            for artifact in (wheel, sdist)
+        }}
+        args.receipt.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"Verified {sdist.name} and {wheel.name}")
 
 
