@@ -21,7 +21,8 @@ Issues = "https://github.com/wispsy/parse-yaml/issues"
 Documentation = "https://github.com/wispsy/parse-yaml/blob/main/docs/api.md"
 
 [dependency-groups]
-dev = ["pytest>=8", "peaches==0.6.0"]
+dev = ["peaches==0.6.0"]
+reference = ["pytest>=8"]
 
 [build-system]
 requires = ["evok-build==0.1.1"]

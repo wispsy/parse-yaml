@@ -54,5 +54,5 @@ all of YAML; see the [supported syntax and API contract](docs/api.md).
 
 Install [Evok 0.7.0 or later](https://pypi.org/project/evok/), then run
 the [local verification commands](docs/manual-verification.md#local-verification).
-The existing pytest suite remains the reference for fixtures and exception
-matching. The package has no runtime dependencies.
+Peaches runs the standard-library unittest suite; pytest is an optional
+local comparison only. The package has no runtime dependencies.

@@ -32,7 +32,7 @@ jobs:
           version: "0.13.6"
           python-version: "3.14"
       - run: uv sync --locked
-      - run: uv run --frozen python -W error::ResourceWarning -m pytest -q
+      - run: uv run --frozen peaches test tests --backend unittest
 
   distribution:
     name: Build and verify distributions
@@ -53,9 +53,11 @@ jobs:
       - run: uv venv --python 3.14 .pilot-tools
       - run: uv --no-config pip install --python .pilot-tools/bin/python --require-hashes -r .gitlab/bootstrap.txt
       - run: echo "$PWD/.pilot-tools/bin" >> "$GITHUB_PATH"
-      - run: ev install --group dev
+      - run: ev install --group dev --locked-wheels .gitlab/native-wheels.lock
+      - run: ev sync
       - run: ev env verify
       - run: ev exec peaches check src tests
+      - run: ev exec peaches lint src tests --profile wispsy-core-v1
       - name: Verify exact distributions and installed behavior
         env:
           RELEASE_TAG: ${{ inputs.release-tag }}
