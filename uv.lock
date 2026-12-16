@@ -54,19 +54,19 @@ reference = [
 [package.metadata]
 
 [package.metadata.requires-dev]
-dev = [{ name = "peaches", specifier = "==0.6.0" }]
+dev = [{ name = "peaches", specifier = "==0.7.0" }]
 reference = [{ name = "pytest", specifier = ">=8" }]
 
 [[package]]
 name = "peaches"
-version = "0.6.0"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "parse-py3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9d/32/cf2fd45913517d7c77f3322c5669925b9792378adb0de69e218a1f296a76/peaches-0.6.0.tar.gz", hash = "sha256:338067b9317e6295ca1a31e864991574a15905d3e23345f824e4fed560aeb592", size = 123286, upload-time = "2026-12-07T16:04:31.655Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5a/09/fd9666f4c594564957f9094b43153017e7f9e428f7d84458f1e4b9fd8cf6/peaches-0.7.0.tar.gz", hash = "sha256:f32aea82898957317fdf292e02bf9244c89789324379a5e6b33ee7f72b5fad16", size = 129252, upload-time = "2026-12-08T23:05:53.201Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c9/29/9243dabaadd745d0790da6e20b10948febd73f8918d7d72e8f33a46282f5/peaches-0.6.0-py3-none-any.whl", hash = "sha256:53ddf9e67feac76e56eea1b3653bd3a8441212095e8427e77001760297febf4f", size = 65974, upload-time = "2026-12-07T16:04:30.507Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/55/bbb58e15895249b42f6adb9c3c2893a54b81652d68372d1b3c09874254f8/peaches-0.7.0-py3-none-any.whl", hash = "sha256:076525a15a7f302ae7b0e9bb511b57db07ea5260e933fe46f4794377b88e06f5", size = 69342, upload-time = "2026-12-08T23:05:51.662Z" },
 ]
 
 [[package]]
